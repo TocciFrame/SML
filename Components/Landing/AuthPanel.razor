@@ -44,9 +44,8 @@
 </div>
 
 @code {
-    // Submit button colors: change these two lines to restyle it
-    private const string SubmitColor = "#f04d3f";     // button background
-    private const string SubmitTextColor = "#ffffff"; // button text
+    // Submit button colors: change the two hex values to restyle it (background; text)
+    private const string SubmitStyle = "background:#f04d3f;color:#ffffff";
 
     private string GhostKey => $"ghost{_flipId}";
 
@@ -173,7 +172,7 @@
                 </div>
             }
 
-            <button class="auth-submit button-scribble" type="submit" style="background:@SubmitColor;color:@SubmitTextColor">
+            <button class="auth-submit button-scribble" type="submit" style="@SubmitStyle">
                 @(signIn ? "Sign in to SML" : "Create my account") <Arrow />
             </button>
 
