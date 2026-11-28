@@ -1,0 +1,242 @@
+﻿@page "/"
+@using SML.Components.Landing
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>SML - Say it. Stay unknown.</PageTitle>
+
+<main class="notebook min-h-screen overflow-hidden text-[#24211e]">
+    @if (_authOpen)
+    {
+        <AuthPanel Mode="@_authMode" ModeChanged="SetAuthMode" OnClose="CloseAuth" />
+    }
+
+    <LandingNav OnSignIn="OpenSignIn" />
+
+    @* ---------- Hero ---------- *@
+    <section id="top" class="relative flex min-h-screen items-center px-5 pb-16 pt-32 md:px-10 md:pt-36">
+        <div class="margin-line"></div>
+        <div data-scroll class="relative z-10 w-full">
+        <div class="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-14 lg:grid-cols-[1.05fr_.95fr]">
+            <div class="hero-copy relative">
+                <div class="fade-up mb-5 inline-flex rotate-[-2deg] items-center gap-2 bg-[#cce7ff] px-4 py-1 text-xl font-bold">
+                    <span class="inline-block h-2.5 w-2.5 rounded-full bg-[#2375d8]"></span>
+                    Honest notes. Kind connections.
+                </div>
+                <h1 class="fade-up delay-1 max-w-3xl text-[4.2rem] font-bold leading-[.84] tracking-[-.055em] sm:text-[5.8rem] md:text-[7.2rem] lg:text-[8rem]">
+                    Say it.
+                    <br />
+                    <span class="relative inline-block">Stay<span class="hero-underline"></span></span>
+                    <span class="text-[#f04d3f]">unknown.</span>
+                </h1>
+                <p class="fade-up delay-2 mt-8 max-w-xl text-2xl font-semibold leading-snug md:text-3xl">
+                    Share your personal link, receive anonymous notes, and discover what people have been meaning to tell you.
+                </p>
+                <div class="fade-up delay-3 mt-9 flex flex-wrap items-center gap-5">
+                    <button type="button" @onclick="OpenRegister" class="button-scribble flex items-center gap-4 bg-[#24211e] px-7 py-4 text-2xl font-bold text-white transition-transform hover:-translate-y-1">
+                        Create my SML link <Arrow />
+                    </button>
+                    <span class="rotate-[-3deg] text-xl font-bold text-[#5b554e]">Free to start. Yours to control.</span>
+                </div>
+            </div>
+
+            <div class="fade-in delay-2 relative mx-auto h-[430px] w-full max-w-[540px] sm:h-[530px]">
+                <div class="orbit orbit-one"></div>
+                <div class="orbit orbit-two"></div>
+                <div class="doodle-sun"><span>say it</span><b>safely</b><span>say it freely</span></div>
+                <div class="task-paper paper-shadow">
+                    <span class="tape tape-top"></span>
+                    <div class="mb-5 flex items-end justify-between border-b-2 border-[#24211e] pb-3">
+                        <div>
+                            <p class="text-3xl font-bold">Your inbox</p>
+                            <p class="text-lg font-bold text-[#5b554e]">3 new anonymous notes</p>
+                        </div>
+                        <span class="live-dot">live</span>
+                    </div>
+                    <div class="space-y-3">
+                        @for (var i = 0; i < TinyNotes.Length; i++)
+                        {
+                            var t = TinyNotes[i];
+                            <div class="task-row message-row" style="animation-delay:@(1100 + i * 180)ms">
+                                <span class="anonymous-mark">?</span>
+                                <span class="min-w-0">
+                                    <span class="block truncate">@t.Text</span>
+                                    <span class="mood-tag">@t.Mood</span>
+                                </span>
+                            </div>
+                        }
+                    </div>
+                    <div class="mt-5 flex items-center gap-2 border-2 border-dashed border-[#24211e] bg-white/60 px-3 py-2 text-lg font-bold">
+                        <span class="text-[#f04d3f]">sml.app/</span>your-name
+                    </div>
+                </div>
+                <div class="floating-note note-blue">No name attached.</div>
+                <div class="floating-note note-yellow">Reply on your wall.</div>
+                <div class="paper-plane" aria-hidden="true">↗</div>
+            </div>
+        </div>
+        </div>
+        <a href="#how" class="scroll-cue" aria-label="Scroll to see how it works">see how it works <span>↓</span></a>
+    </section>
+
+    @* ---------- Ticker ---------- *@
+    <div class="ticker border-y-2 border-[#24211e] bg-[#f7d74c] py-3">
+        <div class="ticker-track text-2xl font-bold">
+            @for (var i = 0; i < 8; i++)
+            {
+                <span>NO NAMES · REAL WORDS · KIND REPLIES · YOUR SPACE · </span>
+            }
+        </div>
+    </div>
+
+    @* ---------- How it works ---------- *@
+    <section id="how" class="relative px-5 py-24 md:px-10 md:py-36">
+        <div class="margin-line"></div>
+        <div class="mx-auto max-w-7xl">
+            <Reveal Class="mx-auto max-w-3xl text-center">
+                <span class="eyebrow">How it works</span>
+                <h2 class="mt-5 text-5xl font-bold leading-none sm:text-7xl">
+                    One link. A thousand things <span class="circled-word">left unsaid.</span>
+                </h2>
+            </Reveal>
+
+            <div class="mt-20 grid gap-10 md:grid-cols-3">
+                @for (var i = 0; i < Steps.Length; i++)
+                {
+                    var s = Steps[i];
+                    <Reveal Delay="@(i * 140)">
+                        <article class="step-card paper-shadow @s.Card" style="--card-rotate:@s.Rotate">
+                            <span class="tape"></span>
+                            <span class="step-number">@s.Number</span>
+                            <div class="card-doodle doodle-@(i + 1)">@s.Doodle</div>
+                            <h3 class="mt-24 text-4xl font-bold">@s.Title</h3>
+                            <p class="mt-4 text-2xl leading-snug">@s.Copy</p>
+                            <div class="mt-8 w-fit text-xl font-bold underline decoration-2 underline-offset-4">private by default</div>
+                        </article>
+                    </Reveal>
+                }
+            </div>
+        </div>
+    </section>
+
+    @* ---------- Why SML ---------- *@
+    <section id="why" class="relative bg-[#24211e] px-5 py-24 text-[#fffdf4] md:px-10 md:py-36">
+        <div class="chalk-doodle chalk-one">✦</div>
+        <div class="chalk-doodle chalk-two">~ ~ ~</div>
+        <div class="mx-auto grid max-w-7xl gap-16 lg:grid-cols-2 lg:items-center">
+            <Reveal>
+                <span class="eyebrow bg-[#f04d3f] text-white">Kindness has guardrails</span>
+                <h2 class="mt-7 text-5xl font-bold leading-[.95] sm:text-7xl">
+                    Anonymous doesn't mean <span class="text-[#f7d74c]">anything goes.</span>
+                </h2>
+                <p class="mt-8 max-w-xl text-2xl leading-snug text-[#ded8c9]">
+                    You decide what stays. SML gives every inbox owner clear controls, keeps spam in check, and makes harmful messages easy to report.
+                </p>
+            </Reveal>
+
+            <div class="grid gap-5 sm:grid-cols-2">
+                @for (var i = 0; i < Benefits.Length; i++)
+                {
+                    var b = Benefits[i];
+                    <Reveal Delay="@(i * 100)">
+                        <div class="benefit-card">
+                            <span class="benefit-check">✓</span>
+                            <h3 class="mt-5 text-3xl font-bold">@b.Title</h3>
+                            <p class="mt-2 text-xl leading-snug text-[#c9c1b1]">@b.Copy</p>
+                        </div>
+                    </Reveal>
+                }
+            </div>
+        </div>
+    </section>
+
+    @* ---------- Call to action ---------- *@
+    <section id="start" class="relative px-5 py-24 md:px-10 md:py-36">
+        <div class="margin-line"></div>
+        <Reveal Class="relative z-10 mx-auto max-w-5xl">
+            <div class="cta-paper paper-shadow text-center">
+                <span class="tape tape-left"></span>
+                <span class="tape tape-right"></span>
+                <div class="mx-auto mb-5 w-fit rotate-[-4deg] bg-[#f7d74c] px-4 py-1 text-xl font-bold">The public wall</div>
+                <h2 class="text-5xl font-bold leading-none sm:text-7xl md:text-8xl">
+                    Leave a note.
+                    <br />
+                    <span class="text-[#f04d3f]">Make their day.</span>
+                </h2>
+                <p class="mx-auto mt-7 max-w-2xl text-2xl leading-snug">Post to the shared wall with a name or initial, choose a mood, and let the community react. No identity required.</p>
+                <button type="button" @onclick="OpenSignIn" class="button-scribble mx-auto mt-9 flex w-fit items-center gap-4 bg-[#24211e] px-8 py-4 text-2xl font-bold text-white">
+                    Sign in to SML <Arrow />
+                </button>
+            </div>
+        </Reveal>
+    </section>
+
+    <footer class="border-t-2 border-[#24211e] bg-[#fffdf4] px-5 py-8 md:px-10">
+        <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-5 text-xl font-bold sm:flex-row">
+            <div class="text-3xl tracking-[-.08em]">SML.</div>
+            <p>Say more. Reveal less. Be kind.</p>
+            <div class="flex gap-6">
+                <a class="nav-link" href="#top">Top</a>
+                <a class="nav-link" href="mailto:hello&#64;sml.app">Hello</a>
+            </div>
+        </div>
+    </footer>
+</main>
+
+@code {
+    private IJSObjectReference? _module;
+    private bool _authOpen;
+    private string _authMode = "signin";
+
+    private void OpenSignIn() { _authMode = "signin"; _authOpen = true; }
+    private void OpenRegister() { _authMode = "register"; _authOpen = true; }
+    private void SetAuthMode(string mode) => _authMode = mode;
+    private void CloseAuth() => _authOpen = false;
+
+    private static readonly (string Text, string Mood)[] TinyNotes =
+    [
+        ("Your laugh makes every room feel lighter.", "warm"),
+        ("You should be really proud of yourself.", "proud"),
+        ("Coffee soon? I miss our long talks.", "hopeful")
+    ];
+
+    private static readonly (string Number, string Title, string Copy, string Card, string Rotate, string Doodle)[] Steps =
+    [
+        ("01", "Claim your link", "Create your SML page and share one simple link wherever your people are.", "card-yellow", "-2deg", "✦"),
+        ("02", "Receive a note", "Anyone can leave you an honest message—without adding their name.", "card-blue", "2deg", "→"),
+        ("03", "Keep it or share it", "Read it privately, reply on your wall, or quietly remove what is not kind.", "card-pink", "-1deg", "✓")
+    ];
+
+    private static readonly (string Title, string Copy)[] Benefits =
+    [
+        ("You are in control", "Delete notes or block a sender without revealing who they are."),
+        ("Report what hurts", "Flag harmful public posts for quick moderator review."),
+        ("Spam stays out", "Thoughtful limits keep walls human, useful, and calm."),
+        ("Secure by design", "Private inboxes and role-based access protect your space.")
+    ];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/reveal.js");
+            await _module.InvokeVoidAsync("init");
+        }
+        catch (JSException)
+        {
+            // reveal.js is missing or failed: ignore, the page still works
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is null) return;
+        try
+        {
+            await _module.InvokeVoidAsync("dispose");
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}
