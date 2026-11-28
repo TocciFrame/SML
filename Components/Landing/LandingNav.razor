@@ -1,0 +1,78 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<header @ref="_header" data-nav class="fixed inset-x-0 top-0 z-50 px-4 pt-4 md:px-8 md:pt-6">
+    <nav class="paper-shadow mx-auto flex max-w-7xl items-center justify-between rounded-[2px] border-2 border-[#24211e] bg-[#fffdf4]/95 px-5 py-3 backdrop-blur md:px-7">
+        <a href="#top" class="logo-mark text-[2rem] font-bold leading-none tracking-[-.08em]" aria-label="SML home">
+            SML<span class="text-[#f04d3f]">.</span>
+        </a>
+
+        <div class="hidden items-center gap-9 text-xl font-bold md:flex">
+            <a class="nav-link" href="#how">How it works</a>
+            <a class="nav-link" href="#why">Safety</a>
+            <a class="nav-link" href="#start">Public wall</a>
+        </div>
+
+        <button type="button" @onclick="() => OnSignIn.InvokeAsync()" class="button-scribble hidden items-center gap-3 bg-[#f7d74c] px-5 py-2 text-xl font-bold md:flex">
+            Sign in <Arrow />
+        </button>
+
+        <button type="button"
+                class="flex h-10 w-10 flex-col items-center justify-center gap-1.5 md:hidden"
+                aria-label="Toggle navigation"
+                aria-expanded="@(_menuOpen ? "true" : "false")"
+                @onclick="() => _menuOpen = !_menuOpen">
+            <span class="menu-line @(_menuOpen ? "translate-y-2 rotate-45" : "")"></span>
+            <span class="menu-line @(_menuOpen ? "opacity-0" : "")"></span>
+            <span class="menu-line @(_menuOpen ? "-translate-y-2 -rotate-45" : "")"></span>
+        </button>
+    </nav>
+
+    @if (_menuOpen)
+    {
+        <div class="paper-shadow mx-2 mt-2 flex flex-col gap-3 border-2 border-[#24211e] bg-[#fffdf4] p-5 text-2xl font-bold md:hidden">
+            <a @onclick="() => _menuOpen = false" href="#how">How it works</a>
+            <a @onclick="() => _menuOpen = false" href="#why">Safety</a>
+            <button class="text-left" type="button" @onclick="OpenSignInFromMenu">Sign in →</button>
+        </div>
+    }
+</header>
+
+@code {
+    [Parameter] public EventCallback OnSignIn { get; set; }
+
+    private bool _menuOpen;
+
+    private async Task OpenSignInFromMenu()
+    {
+        _menuOpen = false;
+        await OnSignIn.InvokeAsync();
+    }
+    private ElementReference _header;
+    private IJSObjectReference? _module;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/nav.js");
+            await _module.InvokeVoidAsync("init", _header);
+        }
+        catch (JSException)
+        {
+            // nav.js is missing or failed: the navbar just stays visible instead of crashing the page
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is null) return;
+        try
+        {
+            await _module.InvokeVoidAsync("dispose");
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}
