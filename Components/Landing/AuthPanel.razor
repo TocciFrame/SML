@@ -1,0 +1,196 @@
+@using SML.Services
+@inject AuthState Auth
+@inject NavigationManager Nav
+
+<div class="auth-overlay @(_leaving ? "leaving" : "")" role="dialog" aria-modal="true" aria-label="SML account">
+    <button class="auth-back" type="button" @onclick="() => OnClose.InvokeAsync()">
+        <span aria-hidden="true">←</span> back to the wall
+    </button>
+
+    <div class="auth-doodle auth-doodle-one">say it</div>
+    <div class="auth-doodle auth-doodle-two">without saying who</div>
+
+    <div class="auth-book paper-shadow">
+        <div class="auth-book-spine"></div>
+
+        @* left page *@
+        <div class="auth-intro">
+            <div class="logo-mark text-5xl font-bold tracking-[-.08em]">
+                SML<span class="text-[#f04d3f]">.</span>
+            </div>
+            <p class="mt-7 text-5xl leading-[.9] font-bold">
+                Your page.
+                <br />
+                Your people.
+                <br />
+                <span class="text-[#2375d8]">Their honest words.</span>
+            </p>
+            <div class="auth-note">
+                <span class="tape"></span>
+                “Some things are easier to say when your name isn't attached.”
+            </div>
+        </div>
+
+        @* right page: the old page turns over the spine when the mode changes *@
+        <div class="auth-page-wrap @(_ghost is null ? "" : "flipping")">
+            <div class="auth-page" style="padding:22px 30px 26px;height:100%;overflow-y:auto;box-sizing:border-box">@PageBody(_shown)</div>
+
+            @if (_ghost is not null)
+            {
+                <div @key="GhostKey" class="auth-page flip-sheet @(_forward ? "flip-forward" : "flip-back")" style="padding:22px 30px 26px;height:100%;overflow-y:auto;box-sizing:border-box" inert aria-hidden="true">@PageBody(_ghost)</div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    // Submit button colors: change these two lines to restyle it
+    private const string SubmitColor = "#f04d3f";     // button background
+    private const string SubmitTextColor = "#ffffff"; // button text
+
+    private string GhostKey => $"ghost{_flipId}";
+
+    /// <summary>"signin" or "register"</summary>
+    [Parameter] public string Mode { get; set; } = "signin";
+    [Parameter] public EventCallback<string> ModeChanged { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string? _lastMode;
+    private string _shown = "signin"; // what the permanent page shows
+    private string? _ghost;           // the temporary sheet that is turning (null = no flip)
+    private bool _forward;            // true: sign in -> register
+    private int _flipId;
+    private bool _submitted;
+    private bool _leaving;
+    private string _name = "", _link = "", _email = "", _password = "";
+    private bool _remember;
+
+    protected override void OnParametersSet()
+    {
+        if (_lastMode is null)
+        {
+            _shown = Mode;               // first open: no flip
+        }
+        else if (_lastMode != Mode)
+        {
+            _flipId++;
+            _submitted = false;
+            _forward = Mode == "register";
+            if (_forward)
+            {
+                _ghost = _lastMode;      // old sign-in page turns away...
+                _shown = Mode;           // ...revealing register underneath
+            }
+            else
+            {
+                _ghost = Mode;           // sign-in page turns back onto the old register page
+            }
+            _ = EndFlipAsync(_flipId, Mode);
+        }
+        _lastMode = Mode;
+    }
+
+    private async Task EndFlipAsync(int id, string target)
+    {
+        await Task.Delay(900);
+        if (id != _flipId) return;
+        _shown = target;
+        _ghost = null;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private Task ShowSignIn() => ModeChanged.InvokeAsync("signin");
+    private Task ShowRegister() => ModeChanged.InvokeAsync("register");
+    private Task ToggleMode(string mode) => ModeChanged.InvokeAsync(mode == "signin" ? "register" : "signin");
+
+    private async Task HandleSubmit()
+    {
+        if (_leaving) return;
+
+        // TODO: replace with a real backend (e.g. Supabase Auth):
+        //   sign in  -> check _email / _password
+        //   register -> create the account with _email / _password and save _name / _link
+        Auth.SignIn(_email, _name, _link);
+
+        _submitted = true;
+        _leaving = true;                 // plays the "notebook closes" animation
+        StateHasChanged();
+        await Task.Delay(850);
+        Nav.NavigateTo("/wall");         // then opens the dashboard
+    }
+
+    private RenderFragment PageBody(string mode) => @<text>
+        @{ var signIn = mode == "signin"; }
+        <div class="auth-tabs" aria-label="Account options">
+            <button type="button" class="@(signIn ? "active" : "")" @onclick="ShowSignIn">Sign in</button>
+            <button type="button" class="@(signIn ? "" : "active")" @onclick="ShowRegister">Register</button>
+        </div>
+
+        <div class="mt-8" style="margin-top:16px">
+            <span class="eyebrow">@(signIn ? "Welcome back" : "Make your page")</span>
+            <h2 class="mt-3 text-4xl leading-none font-bold sm:text-5xl" style="font-size:2.1rem">
+                @(signIn ? "Your notes are waiting." : "Claim your SML link.")
+            </h2>
+            <p class="mt-3 text-xl text-[#5b554e]" style="margin-top:8px;font-size:1.1rem">
+                @(signIn ? "Sign in to read, reply, and manage your inbox." : "A few details, then your anonymous inbox is ready.")
+            </p>
+        </div>
+
+        <form class="auth-form mt-7" style="margin-top:16px;gap:10px" @onsubmit="HandleSubmit" @onsubmit:preventDefault>
+            @if (!signIn)
+            {
+                <label>
+                    Your name
+                    <input style="padding:8px 12px;font-size:1.15rem" required type="text" placeholder="Jamie Lee" @bind="_name" />
+                </label>
+                <label>
+                    Choose your link
+                    <div class="link-input">
+                        <span>sml.app/</span>
+                        <input style="padding:8px 12px;font-size:1.15rem" required type="text" placeholder="jamie" @bind="_link" />
+                    </div>
+                </label>
+            }
+
+            <label>
+                Email
+                <input style="padding:8px 12px;font-size:1.15rem" required type="email" placeholder="you@example.com" @bind="_email" />
+            </label>
+            <label>
+                Password
+                <input style="padding:8px 12px;font-size:1.15rem" required type="password" minlength="6"
+                       placeholder="@(signIn ? "Your password" : "At least 6 characters")"
+                       @bind="_password" />
+            </label>
+
+            @if (signIn)
+            {
+                <div class="flex items-center justify-between text-lg font-bold">
+                    <label class="check-label">
+                        <input type="checkbox" @bind="_remember" /> Remember me
+                    </label>
+                    <button class="nav-link" type="button">Forgot password?</button>
+                </div>
+            }
+
+            <button class="auth-submit button-scribble" type="submit" style="background:@SubmitColor;color:@SubmitTextColor">
+                @(signIn ? "Sign in to SML" : "Create my account") <Arrow />
+            </button>
+
+            @if (_submitted)
+            {
+                <div class="demo-message" role="status">
+                    <span>✓</span>
+                    Signed in! Opening your wall…
+                </div>
+            }
+        </form>
+
+        <p class="mt-6 text-center text-lg font-bold" style="margin-top:14px">
+            @(signIn ? "New around here?" : "Already have a page?")
+            <button class="text-[#f04d3f] underline decoration-2 underline-offset-4" type="button" @onclick="() => ToggleMode(mode)">
+                @(signIn ? "Register" : "Sign in")
+            </button>
+        </p>
+    </text>;
+}
