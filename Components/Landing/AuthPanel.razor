@@ -61,6 +61,8 @@
     private int _flipId;
     private bool _submitted;
     private bool _leaving;
+    private bool _busy;
+    private string? _error;
     private string _name = "", _link = "", _email = "", _password = "";
     private bool _remember;
 
@@ -104,18 +106,28 @@
 
     private async Task HandleSubmit()
     {
-        if (_leaving) return;
+        if (_leaving || _busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            if (Mode == "register") await Auth.SignUpAsync(_email, _password, _name, _link);
+            else await Auth.SignInAsync(_email, _password);
 
-        // TODO: replace with a real backend (e.g. Supabase Auth):
-        //   sign in  -> check _email / _password
-        //   register -> create the account with _email / _password and save _name / _link
-        Auth.SignIn(_email, _name, _link);
-
-        _submitted = true;
-        _leaving = true;                 // plays the "notebook closes" animation
-        StateHasChanged();
-        await Task.Delay(850);
-        Nav.NavigateTo("/wall");         // then opens the dashboard
+            _submitted = true;
+            _leaving = true;                 // plays the "notebook closes" animation
+            StateHasChanged();
+            await Task.Delay(850);
+            Nav.NavigateTo("/wall");         // then opens the dashboard
+        }
+        catch (Exception ex)
+        {
+            _error = AuthState.Friendly(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private RenderFragment PageBody(string mode) => @<text>
@@ -172,9 +184,17 @@
                 </div>
             }
 
-            <button class="auth-submit button-scribble" type="submit" style="@SubmitStyle">
+            <button class="auth-submit button-scribble" type="submit" style="@SubmitStyle" disabled="@_busy">
                 @(signIn ? "Sign in to SML" : "Create my account") <Arrow />
             </button>
+
+            @if (_error is not null)
+            {
+                <div class="demo-message" role="alert" style="background:#ffc9d6;border-color:#f04d3f">
+                    <span>!</span>
+                    @_error
+                </div>
+            }
 
             @if (_submitted)
             {

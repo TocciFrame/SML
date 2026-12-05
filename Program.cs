@@ -5,7 +5,20 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+builder.Services.AddScoped(sp =>
+{
+    var cfg = sp.GetRequiredService<IConfiguration>();
+    return new Supabase.Client(
+        cfg["Supabase:Url"] ?? throw new InvalidOperationException("Missing Supabase:Url"),
+        cfg["Supabase:Key"] ?? throw new InvalidOperationException("Missing Supabase:Key"),
+        new Supabase.SupabaseOptions
+        {
+            AutoRefreshToken = true,
+            AutoConnectRealtime = false
+        });
+});
 builder.Services.AddScoped<SML.Services.AuthState>();
+builder.Services.AddScoped<SML.Services.NoteService>();
 
 var app = builder.Build();
 

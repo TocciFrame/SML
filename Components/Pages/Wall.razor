@@ -2,6 +2,7 @@
 @using System.Globalization
 @using SML.Services
 @inject AuthState Auth
+@inject NoteService Notes
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @implements IAsyncDisposable
@@ -173,38 +174,19 @@
 
     private class Note
     {
-        public int Id, X, Y, Z, Rot, Likes, Delay;
+        public long Id;
+        public int X, Y, Z, Rot, Likes, Delay;
         public string To = "", Text = "", Mood = "", Color = "";
-        public bool Liked;
+        public bool Liked, IsMine;
     }
 
-    private class Mail { public int Id, Rot; public string Text = ""; }
+    private class Mail { public long Id; public int Rot; public string Text = ""; }
 
     private static readonly string[] Moods = ["happy", "grateful", "crush", "hype", "hopeful"];
     private static readonly string[] Colors = ["#ffe680", "#cce7ff", "#ffc9d6", "#bde8ca", "#ffd3a8", "#d9ccff"];
 
-    private readonly List<Note> _notes =
-    [
-        new() { Id = 1,  To = "M.",        Text = "Thank you for always saving me a seat!",      Mood = "grateful", Color = "#ffe680", X = 380,  Y = 220, Rot = -3, Likes = 24 },
-        new() { Id = 2,  To = "Ate J.",    Text = "Group project went well. Proud of us!",       Mood = "happy",    Color = "#cce7ff", X = 680,  Y = 180, Rot = 3,  Likes = 31 },
-        new() { Id = 3,  To = "R.",        Text = "I have liked your laugh since first year.",   Mood = "crush",    Color = "#ffc9d6", X = 980,  Y = 260, Rot = -2, Likes = 12 },
-        new() { Id = 4,  To = "Section B", Text = "Rest this weekend, okay?",                    Mood = "hopeful",  Color = "#bde8ca", X = 1290, Y = 190, Rot = 4,  Likes = 48 },
-        new() { Id = 5,  To = "M.",        Text = "Your notes saved my exam week. Thank you!",   Mood = "grateful", Color = "#ffd3a8", X = 1620, Y = 300, Rot = -4, Likes = 19 },
-        new() { Id = 6,  To = "K.",        Text = "Your presentation was the best one in the room.", Mood = "hype", Color = "#d9ccff", X = 420,  Y = 560, Rot = 2,  Likes = 40 },
-        new() { Id = 7,  To = "T.",        Text = "Thanks for lending me your charger.",         Mood = "grateful", Color = "#ffe680", X = 780,  Y = 520, Rot = -3, Likes = 8 },
-        new() { Id = 8,  To = "Prof. D.",  Text = "Best lecture this term.",                     Mood = "happy",    Color = "#bde8ca", X = 1120, Y = 600, Rot = 3,  Likes = 27 },
-        new() { Id = 9,  To = "L.",        Text = "Good luck on your defense next week!",        Mood = "hype",     Color = "#cce7ff", X = 1500, Y = 640, Rot = -2, Likes = 33 },
-        new() { Id = 10, To = "M.",        Text = "You make the whole room feel lighter.",       Mood = "happy",    Color = "#ffc9d6", X = 1880, Y = 900, Rot = 4,  Likes = 15 },
-        new() { Id = 11, To = "Jamie",     Text = "Coffee soon? I miss our long talks.",         Mood = "hopeful",  Color = "#ffe680", X = 520,  Y = 980, Rot = -4, Likes = 21 },
-        new() { Id = 12, To = "Ana",       Text = "You should be really proud of yourself.",     Mood = "hopeful", Color = "#d9ccff", X = 1010, Y = 1040, Rot = 2, Likes = 36 },
-    ];
-
-    private readonly List<Mail> _inbox =
-    [
-        new() { Id = 1, Rot = 1,  Text = "Your talk in class really helped me understand the topic." },
-        new() { Id = 2, Rot = -1, Text = "Good luck on your defense next week. You are ready." },
-        new() { Id = 3, Rot = 1,  Text = "You make the whole section feel lighter." },
-    ];
+    private readonly List<Note> _notes = [];
+    private readonly List<Mail> _inbox = [];
 
     private IJSObjectReference? _module;
     private DotNetObjectReference<Wall>? _self;
@@ -212,22 +194,22 @@
     private string _filter = "";
     private string _query = "";
     private int _matchIndex;
-    private int? _activeId;
+    private long? _activeId;
     private int _zoomPct = 100;
-    private int _nextId = 100;
     private int _maxZ = 10;
     private string? _toast;
     private bool _leaving;
+    private bool _firstLoad = true;
     private string _newTo = "", _newText = "", _newMood = "happy", _newColor = "#ffe680";
 
     private string Initial => Auth.Name.Length > 0 ? Auth.Name[..1].ToUpperInvariant() : "?";
     private string Scale => (_zoomPct / 100.0).ToString("0.##", CultureInfo.InvariantCulture);
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (!Auth.IsSignedIn) { Nav.NavigateTo("/"); return; }
-        for (var i = 0; i < _notes.Count; i++) { _notes[i].Z = i + 1; _notes[i].Delay = 250 + i * 90; }
-        _maxZ = _notes.Count + 1;
+        await SafeAsync(LoadNotesAsync);
+        await SafeAsync(LoadInboxAsync);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -240,15 +222,81 @@
             await _module.InvokeVoidAsync("init", _self);
         }
         catch (JSException) { /* wall.js missing: notes still show, but can't be dragged */ }
+
+        // realtime: new notes and inbox messages show up without refreshing
+        var live = await Notes.SubscribeAsync(OnNotesChanged, OnInboxChanged);
+        if (!live) _ = PollAsync();   // no live connection: check for new notes every 15 seconds instead
     }
 
+    // ----- loading from Supabase -----
+    private async Task LoadNotesAsync()
+    {
+        var rows = await Notes.LoadNotesAsync();
+        var mine = await Notes.MyNoteIdsAsync();
+        var liked = await Notes.MyLikesAsync();
+
+        _notes.Clear();
+        var i = 0;
+        foreach (var r in rows)
+        {
+            _notes.Add(new Note
+            {
+                Id = r.Id, To = r.ToName, Text = r.Body, Mood = r.Mood, Color = r.Color,
+                X = r.X, Y = r.Y, Z = r.Z, Rot = r.Rot, Likes = r.Likes,
+                Liked = liked.Contains(r.Id), IsMine = mine.Contains(r.Id),
+                Delay = _firstLoad ? 250 + Math.Min(i++, 20) * 90 : 0
+            });
+        }
+        _firstLoad = false;
+        _maxZ = _notes.Count == 0 ? 10 : _notes.Max(n => n.Z) + 1;
+    }
+
+    private async Task LoadInboxAsync()
+    {
+        var rows = await Notes.InboxAsync();
+        _inbox.Clear();
+        var i = 0;
+        foreach (var r in rows) _inbox.Add(new Mail { Id = r.Id, Text = r.Body, Rot = i++ % 2 == 0 ? 1 : -1 });
+    }
+
+    private readonly CancellationTokenSource _cts = new();
+
+    private async Task PollAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_cts.Token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    try { await LoadNotesAsync(); await LoadInboxAsync(); } catch { /* offline: try again next time */ }
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private Task OnNotesChanged() => InvokeAsync(async () => { await SafeAsync(LoadNotesAsync); StateHasChanged(); });
+    private Task OnInboxChanged() => InvokeAsync(async () => { await SafeAsync(LoadInboxAsync); StateHasChanged(); });
+
+    private async Task SafeAsync(Func<Task> work)
+    {
+        try { await work(); }
+        catch (Exception ex) { _ = Toast(AuthState.Friendly(ex)); }
+    }
+
+    // a note was dropped somewhere new (called from wall.js)
     [JSInvokable]
-    public void OnMoved(int id, int x, int y, int z)
+    public void OnMoved(long id, int x, int y, int z)
     {
         var n = _notes.FirstOrDefault(n => n.Id == id);
         if (n is null) return;
         n.X = x; n.Y = y; n.Z = z;
         _maxZ = Math.Max(_maxZ, z);
+        // only the author's moves are saved for everyone; other people's drags stay on your screen
+        if (n.IsMine) _ = SafeAsync(() => Notes.MoveNoteAsync(id, x, y, z));
     }
 
     // ----- panels -----
@@ -267,19 +315,34 @@
             try { var c = await _module.InvokeAsync<int[]>("viewCenter"); x = c[0] - 105; y = c[1] - 80; } catch (JSException) { }
         }
         var rnd = Random.Shared;
-        _notes.Add(new Note
+        try
         {
-            Id = ++_nextId, To = string.IsNullOrWhiteSpace(_newTo) ? "you" : _newTo.Trim(), Text = _newText.Trim(),
-            Mood = _newMood, Color = _newColor, X = Math.Max(0, x + rnd.Next(-40, 40)), Y = Math.Max(0, y + rnd.Next(-40, 40)),
-            Z = ++_maxZ, Rot = rnd.Next(-4, 5), Delay = 0
-        });
-        _newTo = ""; _newText = "";
-        _panel = "";
-        _ = Toast("Your note is on the wall!");
+            await Notes.CreateNoteAsync(string.IsNullOrWhiteSpace(_newTo) ? "you" : _newTo.Trim(), _newText.Trim(),
+                _newMood, _newColor, Math.Max(0, x + rnd.Next(-40, 40)), Math.Max(0, y + rnd.Next(-40, 40)), ++_maxZ, rnd.Next(-4, 5));
+            _newTo = ""; _newText = "";
+            _panel = "";
+            await LoadNotesAsync();
+            _ = Toast("Your note is on the wall!");
+        }
+        catch (Exception ex) { _ = Toast(AuthState.Friendly(ex)); }
     }
 
-    private void Like(Note n) { n.Liked = !n.Liked; n.Likes += n.Liked ? 1 : -1; }
-    private void Report(Note n) => _ = Toast("Thanks. A moderator will take a look.");
+    private async Task Like(Note n)
+    {
+        n.Liked = !n.Liked; n.Likes += n.Liked ? 1 : -1;      // update the screen right away
+        try { await Notes.ToggleLikeAsync(n.Id); }
+        catch (Exception ex)
+        {
+            n.Liked = !n.Liked; n.Likes += n.Liked ? 1 : -1;  // undo if saving failed
+            _ = Toast(AuthState.Friendly(ex));
+        }
+    }
+
+    private async Task Report(Note n)
+    {
+        try { await Notes.ReportAsync(n.Id); _ = Toast("Thanks. A moderator will take a look."); }
+        catch (Exception ex) { _ = Toast(AuthState.Friendly(ex)); }
+    }
 
     private void SetFilter(string mood) { _filter = mood; _activeId = null; _matchIndex = 0; }
 
@@ -329,23 +392,35 @@
     // ----- link / inbox -----
     private async Task CopyLink()
     {
-        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", $"https://sml.app/{Auth.Link}"); } catch (JSException) { }
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", $"{Nav.BaseUri}u/{Auth.Link}"); } catch (JSException) { }
         _ = Toast("Link copied!");
     }
 
-    private void DeleteMail(Mail m) { _inbox.Remove(m); _ = Toast("Note deleted."); }
-    private void BlockMail(Mail m) { _inbox.Remove(m); _ = Toast("Sender blocked."); }
-
-    private void ReplyPublicly(Mail m)
+    private async Task DeleteMail(Mail m)
     {
-        _notes.Add(new Note
+        try { await Notes.DeleteMailAsync(m.Id); _inbox.Remove(m); _ = Toast("Note deleted."); }
+        catch (Exception ex) { _ = Toast(AuthState.Friendly(ex)); }
+    }
+
+    // anonymous senders have no id yet, so blocking works like delete for now
+    private async Task BlockMail(Mail m)
+    {
+        await DeleteMail(m);
+    }
+
+    private async Task ReplyPublicly(Mail m)
+    {
+        try
         {
-            Id = ++_nextId, To = "a kind stranger", Text = "Thank you. That meant a lot!", Mood = "grateful", Color = "#bde8ca",
-            X = 700 + Random.Shared.Next(0, 300), Y = 300 + Random.Shared.Next(0, 200), Z = ++_maxZ, Rot = 2
-        });
-        _inbox.Remove(m);
-        _panel = "";
-        _ = Toast("Replied on the wall.");
+            await Notes.CreateNoteAsync("a kind stranger", "Thank you. That meant a lot!", "grateful", "#bde8ca",
+                700 + Random.Shared.Next(0, 300), 300 + Random.Shared.Next(0, 200), ++_maxZ, 2);
+            await Notes.DeleteMailAsync(m.Id);
+            _inbox.Remove(m);
+            _panel = "";
+            await LoadNotesAsync();
+            _ = Toast("Replied on the wall.");
+        }
+        catch (Exception ex) { _ = Toast(AuthState.Friendly(ex)); }
     }
 
     private async Task Toast(string message)
@@ -363,12 +438,13 @@
     {
         _leaving = true;
         await Task.Delay(500);
-        Auth.SignOut();
+        await Auth.SignOutAsync();
         Nav.NavigateTo("/");
     }
 
     public async ValueTask DisposeAsync()
     {
+        _cts.Cancel();
         _self?.Dispose();
         if (_module is null) return;
         try

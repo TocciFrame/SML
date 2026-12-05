@@ -447,7 +447,7 @@ html {
   left: 50%;
   width: 92px;
   height: 34px;
-  background: rgba(247, 215, 76, 0.75);
+  background: rgba(109, 226, 255, 0.75);
   border-left: 1px dashed rgba(36, 33, 30, 0.3);
   border-right: 1px dashed rgba(36, 33, 30, 0.3);
   transform: translateX(-50%) rotate(-3deg);
