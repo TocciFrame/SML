@@ -55,3 +55,19 @@ public class MailRow : BaseModel
     [Column("body")] public string Body { get; set; } = "";
     [Column("created_at")] public DateTime CreatedAt { get; set; }
 }
+
+[Table("reports")]
+public class ReportRow : BaseModel
+{
+    [PrimaryKey("id", false)] public long Id { get; set; }
+    [Column("note_id")] public long NoteId { get; set; }
+    [Column("reason")] public string Reason { get; set; } = "";
+    [Column("status")] public string Status { get; set; } = "open";
+    [Column("created_at")] public DateTime CreatedAt { get; set; }
+}
+
+[Table("banned_words")]
+public class BannedWordRow : BaseModel
+{
+    [PrimaryKey("word", false)] public string Word { get; set; } = "";
+}

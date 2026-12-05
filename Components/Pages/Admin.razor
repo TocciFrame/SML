@@ -1,0 +1,198 @@
+@page "/admin"
+@using SML.Models
+@using SML.Services
+@inject AuthState Auth
+@inject AdminService AdminApi
+@inject NavigationManager Nav
+
+<PageTitle>SML - Admin</PageTitle>
+
+@if (Auth.IsSignedIn && Auth.IsAdmin)
+{
+    <div class="notebook" style="min-height:100vh;padding:24px 20px 80px;color:#24211e">
+        <div style="max-width:860px;margin:0 auto">
+
+            <header style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px">
+                <span class="logo-mark" style="font-size:2rem;font-weight:700;letter-spacing:-.08em">SML<span style="color:#f04d3f">.</span></span>
+                <h1 style="font-size:2rem;font-weight:700;line-height:1">Admin dashboard</h1>
+                <button type="button" class="wall-logout" style="margin-left:auto" @onclick='() => Nav.NavigateTo("/wall")'>Back to wall</button>
+            </header>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
+                <button type="button" class="wall-chip @(_tab == "reports" ? "on" : "")" @onclick='() => _tab = "reports"'>reports (@_groups.Count)</button>
+                <button type="button" class="wall-chip @(_tab == "hidden" ? "on" : "")" @onclick='() => _tab = "hidden"'>hidden notes (@HiddenNotes.Count)</button>
+                <button type="button" class="wall-chip @(_tab == "words" ? "on" : "")" @onclick='() => _tab = "words"'>banned words (@_words.Count)</button>
+            </div>
+
+            @if (_error is not null)
+            {
+                <div role="alert" style="border:2px solid #f04d3f;background:#ffc9d6;padding:10px 14px;margin-bottom:16px;font-size:1.2rem">@_error</div>
+            }
+
+            @if (_tab == "reports")
+            {
+                @if (_groups.Count == 0)
+                {
+                    <p style="font-size:1.4rem;color:#5b554e">No open reports. All clear.</p>
+                }
+                @foreach (var g in _groups)
+                {
+                    <div @key="g.Note.Id" style="border:2px solid #24211e;background:#fffdf4;padding:14px;margin-bottom:16px;box-shadow:4px 5px 0 #24211e">
+                        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:1.15rem">
+                            <b>@g.Count @(g.Count == 1 ? "report" : "reports") @(g.Note.Hidden ? "· currently hidden" : "")</b>
+                            <span style="color:#5b554e">reason: @g.Reasons</span>
+                        </div>
+                        @NoteCard(g.Note)
+                        <div style="display:flex;gap:8px;flex-wrap:wrap">
+                            @if (g.Note.Hidden)
+                            {
+                                <button type="button" class="wall-btn yellow" disabled="@_busy" @onclick='() => SetHidden(g.Note.Id, false, "Note restored.")'>restore</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="wall-btn yellow" disabled="@_busy" @onclick='() => SetHidden(g.Note.Id, true, "Note hidden.")'>hide</button>
+                            }
+                            <button type="button" class="wall-btn red" disabled="@_busy" @onclick="() => Remove(g.Note.Id)">@(_confirmId == g.Note.Id ? "really remove?" : "remove")</button>
+                            <button type="button" class="wall-btn" disabled="@_busy" @onclick="() => Dismiss(g.Note.Id)">dismiss reports</button>
+                        </div>
+                    </div>
+                }
+            }
+            else if (_tab == "hidden")
+            {
+                @if (HiddenNotes.Count == 0)
+                {
+                    <p style="font-size:1.4rem;color:#5b554e">Nothing is hidden right now.</p>
+                }
+                @foreach (var n in HiddenNotes)
+                {
+                    <div @key="n.Id" style="border:2px solid #24211e;background:#fffdf4;padding:14px;margin-bottom:16px;box-shadow:4px 5px 0 #24211e">
+                        @NoteCard(n)
+                        <div style="display:flex;gap:8px;flex-wrap:wrap">
+                            <button type="button" class="wall-btn yellow" disabled="@_busy" @onclick='() => SetHidden(n.Id, false, "Note restored.")'>restore</button>
+                            <button type="button" class="wall-btn red" disabled="@_busy" @onclick="() => Remove(n.Id)">@(_confirmId == n.Id ? "really remove?" : "remove")</button>
+                        </div>
+                    </div>
+                }
+            }
+            else
+            {
+                <p style="font-size:1.25rem;color:#5b554e;margin-bottom:12px">
+                    Notes and anonymous messages containing any of these words are rejected. Matching ignores capital letters and also catches the word inside longer words.
+                </p>
+                <form style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px" @onsubmit="AddWord" @onsubmit:preventDefault>
+                    <input type="text" maxlength="40" placeholder="add a word or phrase" @bind="_newWord" @bind:event="oninput"
+                           style="flex:1;min-width:200px;border:2px solid #24211e;background:#fff;padding:8px 12px;font-size:1.2rem;font-family:inherit" />
+                    <button type="submit" class="wall-btn red" disabled="@(_busy || string.IsNullOrWhiteSpace(_newWord))">ban it</button>
+                </form>
+                @if (_words.Count == 0)
+                {
+                    <p style="font-size:1.3rem;color:#5b554e">No banned words yet.</p>
+                }
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    @foreach (var w in _words)
+                    {
+                        <button type="button" @key="w" class="wall-chip" title="Click to remove" disabled="@_busy" @onclick="() => RemoveWord(w)">@w ×</button>
+                    }
+                </div>
+            }
+        </div>
+
+        @if (_toast is not null)
+        {
+            <div role="status" style="position:fixed;left:50%;bottom:24px;translate:-50% 0;background:#24211e;color:#fffdf4;padding:10px 20px;font-size:1.3rem;z-index:50">@_toast</div>
+        }
+    </div>
+}
+
+@code {
+    private class ReportGroup { public NoteRow Note = new(); public int Count; public string Reasons = ""; }
+
+    private List<ReportGroup> _groups = [];
+    private List<NoteRow> _notes = [];
+    private List<string> _words = [];
+    private string _tab = "reports";
+    private string _newWord = "";
+    private string? _error, _toast;
+    private long? _confirmId;
+    private bool _busy;
+
+    private List<NoteRow> HiddenNotes => _notes.Where(n => n.Hidden).ToList();
+
+    private RenderFragment NoteCard(NoteRow n) => @<div style="background:@n.Color;border:2px solid #24211e;padding:10px 14px;margin:10px 0 12px">
+        <div style="display:flex;justify-content:space-between;font-size:1.1rem"><b>To: @n.ToName</b><span>@n.Mood · @n.CreatedAt.ToLocalTime().ToString("MMM d, h:mm tt")</span></div>
+        <p style="font-size:1.4rem;line-height:1.1;margin-top:6px;overflow-wrap:anywhere">@n.Body</p>
+    </div>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsSignedIn) { Nav.NavigateTo("/"); return; }
+        if (!Auth.IsAdmin) { Nav.NavigateTo("/wall"); return; }
+        try { await LoadAsync(); }
+        catch (Exception ex) { _error = AuthState.Friendly(ex); }
+    }
+
+    private async Task LoadAsync()
+    {
+        var reports = await AdminApi.OpenReportsAsync();
+        _notes = await AdminApi.AllNotesAsync();
+        _words = await AdminApi.BannedWordsAsync();
+        var byId = _notes.ToDictionary(n => n.Id);
+        _groups = reports.GroupBy(r => r.NoteId)
+            .Where(g => byId.ContainsKey(g.Key))
+            .Select(g => new ReportGroup
+            {
+                Note = byId[g.Key],
+                Count = g.Count(),
+                Reasons = string.Join(", ", g.Select(r => r.Reason).Distinct())
+            })
+            .OrderByDescending(g => g.Count)
+            .ToList();
+    }
+
+    private async Task Run(Func<Task> work, string done)
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            await work();
+            await LoadAsync();
+            _ = Toast(done);
+        }
+        catch (Exception ex) { _error = AuthState.Friendly(ex); }
+        finally { _busy = false; _confirmId = null; }
+    }
+
+    private Task SetHidden(long id, bool hidden, string done) => Run(() => AdminApi.SetHiddenAsync(id, hidden), done);
+
+    private Task Dismiss(long id) => Run(() => AdminApi.DismissReportsAsync(id), "Reports dismissed.");
+
+    // two clicks to delete for good
+    private Task Remove(long id)
+    {
+        if (_confirmId != id) { _confirmId = id; return Task.CompletedTask; }
+        return Run(() => AdminApi.DeleteNoteAsync(id), "Note removed.");
+    }
+
+    private async Task AddWord()
+    {
+        var w = _newWord.Trim();
+        if (w.Length == 0) return;
+        _newWord = "";
+        await Run(() => AdminApi.AddBannedWordAsync(w), "Word banned.");
+    }
+
+    private Task RemoveWord(string w) => Run(() => AdminApi.RemoveBannedWordAsync(w), "Word removed.");
+
+    private async Task Toast(string message)
+    {
+        _toast = message;
+        await InvokeAsync(StateHasChanged);
+        await Task.Delay(2300);
+        if (_toast != message) return;
+        _toast = null;
+        await InvokeAsync(StateHasChanged);
+    }
+}

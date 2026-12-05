@@ -1,8 +1,3 @@
--- =====================================================================
--- SML database schema for Supabase  (run once in: SQL Editor -> New query)
--- Safe to re-run: uses "if not exists" / "create or replace" where possible.
--- =====================================================================
-
 -- ---------- tables ----------
 create table if not exists public.profiles (
   id           uuid primary key references auth.users(id) on delete cascade,

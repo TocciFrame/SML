@@ -2,6 +2,7 @@
 @using SML.Services
 @using SML.Components.Landing
 @inject NoteService Notes
+@inject IJSRuntime JS
 
 <PageTitle>Send an anonymous note - SML</PageTitle>
 
@@ -84,7 +85,7 @@
         _error = null;
         try
         {
-            await Notes.SendAnonymousAsync(Username, _body);
+            await Notes.SendAnonymousAsync(Username, _body, await SenderTokenAsync());
             _sent = true;
             _body = "";
         }
@@ -96,6 +97,20 @@
         {
             _busy = false;
         }
+    }
+
+    // a random id saved in this browser, so the person who gets the note can block repeat senders without learning who they are
+    private async Task<string> SenderTokenAsync()
+    {
+        try
+        {
+            var t = await JS.InvokeAsync<string?>("localStorage.getItem", "sml-sender");
+            if (!string.IsNullOrEmpty(t)) return t;
+            t = Guid.NewGuid().ToString("N");
+            await JS.InvokeVoidAsync("localStorage.setItem", "sml-sender", t);
+            return t;
+        }
+        catch { return Guid.NewGuid().ToString("N"); }
     }
 
     private void Again() { _sent = false; _error = null; }

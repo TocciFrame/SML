@@ -19,6 +19,7 @@ builder.Services.AddScoped(sp =>
 });
 builder.Services.AddScoped<SML.Services.AuthState>();
 builder.Services.AddScoped<SML.Services.NoteService>();
+builder.Services.AddScoped<SML.Services.AdminService>();
 
 var app = builder.Build();
 

@@ -28,6 +28,10 @@
                         <span class="wall-badge">@_inbox.Count</span>
                     }
                 </button>
+                @if (Auth.IsAdmin)
+                {
+                    <button type="button" class="wall-logout" @onclick='() => Nav.NavigateTo("/admin")'>Admin</button>
+                }
                 <span class="hidden items-center gap-2 border-l-2 border-[#24211e] pl-3 text-xl font-bold sm:flex">
                     <span class="wall-avatar">@Initial</span>@Auth.Name
                 </span>
@@ -83,7 +87,7 @@
                     <h2 class="text-3xl font-bold text-[#f7d74c]">your personal link</h2>
                     <p class="mt-1 text-lg">Share it anywhere. Anyone can leave you an anonymous note.</p>
                     <div class="mt-3 flex gap-2">
-                        <code class="wall-code">sml.app/@Auth.Link</code>
+                        <code class="wall-code">sml.app/u/@Auth.Link</code>
                         <button type="button" class="wall-btn yellow" @onclick="CopyLink">copy</button>
                     </div>
                 </div>
@@ -435,10 +439,17 @@
         catch (Exception ex) { _ = Toast(AuthState.Friendly(ex)); }
     }
 
-    // anonymous senders have no id yet, so blocking works like delete for now
+    // blocks the sender (they still see "sent", but nothing reaches your inbox) and removes their notes
     private async Task BlockMail(Mail m)
     {
-        await DeleteMail(m);
+        try
+        {
+            await Notes.BlockMailAsync(m.Id);
+            if (_replyId == m.Id) _replyId = null;
+            await LoadInboxAsync();
+            _ = Toast("Sender blocked.");
+        }
+        catch (Exception ex) { _ = Toast(AuthState.Friendly(ex)); }
     }
 
     private void StartReply(Mail m)

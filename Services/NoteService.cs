@@ -69,6 +69,13 @@ public class NoteService(Supabase.Client db, AuthState auth)
         await db.From<MailRow>().Where(m => m.Id == id).Delete();
     }
 
+    /// <summary>Blocks the sender of this message and removes their notes from the inbox.</summary>
+    public async Task BlockMailAsync(long id)
+    {
+        await auth.EnsureInitAsync();
+        await db.Rpc("block_sender", new Dictionary<string, object> { ["p_message_id"] = id });
+    }
+
     // ----- anonymous sending (works while signed out) -----
     public async Task<string?> DisplayNameAsync(string username)
     {
@@ -77,10 +84,14 @@ public class NoteService(Supabase.Client db, AuthState auth)
         return res.Models.FirstOrDefault()?.DisplayName;
     }
 
-    public async Task SendAnonymousAsync(string username, string body)
+    /// <param name="token">Random id kept in the sender's browser. Only a one-way hash is stored, so the owner can block that sender without learning who it is.</param>
+    public async Task SendAnonymousAsync(string username, string body, string token)
     {
         await auth.EnsureInitAsync();
-        await db.Rpc("send_anonymous_message", new Dictionary<string, object> { ["p_username"] = username, ["p_body"] = body });
+        await db.Rpc("send_anonymous_message", new Dictionary<string, object>
+        {
+            ["p_username"] = username, ["p_body"] = body, ["p_token"] = token
+        });
     }
 
     // ----- realtime: new notes and inbox messages appear without refreshing -----
