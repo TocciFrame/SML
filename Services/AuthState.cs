@@ -52,8 +52,14 @@ public class AuthState(Supabase.Client db)
 
         if (session?.User is null)
             throw new InvalidOperationException("Could not create the account.");
+
+        // Email confirmation is disabled: if Supabase did not return a session on sign-up, sign in right away.
         if (string.IsNullOrEmpty(session.AccessToken))
-            throw new InvalidOperationException("Check your email to confirm your account, then sign in.");
+        {
+            session = await db.Auth.SignIn(email.Trim(), password);
+            if (session?.User is null)
+                throw new InvalidOperationException("Account created, but we could not sign you in. Turn off \"Confirm email\" in Supabase (Authentication > Providers > Email).");
+        }
 
         await LoadProfileAsync(session.User.Id, email);
     }

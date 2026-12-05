@@ -163,7 +163,7 @@ SML/
 | App crashes on start with an `AuthState` error | Add the `AddScoped<SML.Services.AuthState>()` line to `Program.cs`.                                      |
 | Signed out after refreshing                      | Expected for now. The session is not stored in the browser yet.                                              |
 | "Missing Supabase:Url" on start                  | Run the `dotnet user-secrets set` commands above.                                                          |
-| Sign-up says "check your email"                  | Turn off **Confirm email** in Supabase while developing.                                               |
+| Sign-up says "check your email"                  | Turn off **Confirm email** in Supabase (the app now signs you in automatically after registering).     |
 
 ## Roadmap
 

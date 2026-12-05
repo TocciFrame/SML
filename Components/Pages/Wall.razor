@@ -103,11 +103,42 @@
                     {
                         <div @key="m.Id" class="wall-mail" style="rotate:@(m.Rot)deg">
                             <p class="wall-text">@m.Text</p>
-                            <div class="mt-2 flex flex-wrap gap-2">
-                                <button type="button" class="wall-btn red" @onclick="() => ReplyPublicly(m)">reply publicly</button>
-                                <button type="button" class="wall-btn" @onclick="() => DeleteMail(m)">delete</button>
-                                <button type="button" class="wall-btn" @onclick="() => BlockMail(m)">block</button>
-                            </div>
+                            @if (_replyId == m.Id)
+                            {
+                                <div class="mt-2 flex flex-col gap-2">
+                                    <label class="wall-field">your public reply
+                                        <textarea rows="3" maxlength="500" placeholder="write whatever you want to say..." @bind="_replyText" @bind:event="oninput"></textarea>
+                                    </label>
+                                    <label class="wall-field">to (name or initial)
+                                        <input type="text" placeholder="a kind stranger" @bind="_replyTo" @bind:event="oninput" />
+                                    </label>
+                                    <div class="flex flex-wrap gap-2">
+                                        @foreach (var mood in Moods)
+                                        {
+                                            <button type="button" class="wall-chip small @(_replyMood == mood ? "on" : "")" @onclick="() => _replyMood = mood">@mood</button>
+                                        }
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <span>color:</span>
+                                        @foreach (var c in Colors)
+                                        {
+                                            <button type="button" aria-label="Pick color" class="wall-dot @(_replyColor == c ? "on" : "")" style="background:@c" @onclick="() => _replyColor = c"></button>
+                                        }
+                                    </div>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button type="button" class="wall-btn red" disabled="@(string.IsNullOrWhiteSpace(_replyText))" @onclick="() => SendReply(m)">post reply</button>
+                                        <button type="button" class="wall-btn" @onclick="CancelReply">cancel</button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="mt-2 flex flex-wrap gap-2">
+                                    <button type="button" class="wall-btn red" @onclick="() => StartReply(m)">reply publicly</button>
+                                    <button type="button" class="wall-btn" @onclick="() => DeleteMail(m)">delete</button>
+                                    <button type="button" class="wall-btn" @onclick="() => BlockMail(m)">block</button>
+                                </div>
+                            }
                         </div>
                     }
                 </div>
@@ -201,6 +232,8 @@
     private bool _leaving;
     private bool _firstLoad = true;
     private string _newTo = "", _newText = "", _newMood = "happy", _newColor = "#ffe680";
+    private long? _replyId;
+    private string _replyText = "", _replyTo = "", _replyMood = "grateful", _replyColor = "#bde8ca";
 
     private string Initial => Auth.Name.Length > 0 ? Auth.Name[..1].ToUpperInvariant() : "?";
     private string Scale => (_zoomPct / 100.0).ToString("0.##", CultureInfo.InvariantCulture);
@@ -408,14 +441,29 @@
         await DeleteMail(m);
     }
 
-    private async Task ReplyPublicly(Mail m)
+    private void StartReply(Mail m)
     {
+        _replyId = m.Id;
+        _replyText = "";
+        _replyTo = "";
+        _replyMood = "grateful";
+        _replyColor = "#bde8ca";
+    }
+
+    private void CancelReply() => _replyId = null;
+
+    // posts exactly what the user typed on the wall, then removes the private message
+    private async Task SendReply(Mail m)
+    {
+        if (string.IsNullOrWhiteSpace(_replyText)) return;
         try
         {
-            await Notes.CreateNoteAsync("a kind stranger", "Thank you. That meant a lot!", "grateful", "#bde8ca",
-                700 + Random.Shared.Next(0, 300), 300 + Random.Shared.Next(0, 200), ++_maxZ, 2);
+            await Notes.CreateNoteAsync(string.IsNullOrWhiteSpace(_replyTo) ? "a kind stranger" : _replyTo.Trim(), _replyText.Trim(),
+                _replyMood, _replyColor, 700 + Random.Shared.Next(0, 300), 300 + Random.Shared.Next(0, 200), ++_maxZ, Random.Shared.Next(-4, 5));
             await Notes.DeleteMailAsync(m.Id);
             _inbox.Remove(m);
+            _replyId = null;
+            _replyText = "";
             _panel = "";
             await LoadNotesAsync();
             _ = Toast("Replied on the wall.");
