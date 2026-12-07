@@ -184,3 +184,5 @@ After running `supabase/schema.sql`, run `supabase/moderation.sql` once in the S
 To use the admin dashboard, make your account an admin (see the bottom of `schema.sql`), sign in, and click **Admin** in the wall's top bar (page: `/admin`).
 
 Optional: run `supabase/banned_words_seed.sql` for a starter list of banned words. Edit the list any time from the Admin page.
+
+Also run `supabase/own_notes.sql` once (after `moderation.sql`) so people can edit and delete their own wall notes.

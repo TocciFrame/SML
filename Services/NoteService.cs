@@ -7,7 +7,6 @@ namespace SML.Services;
 /// <summary>All reads and writes for the wall, inbox and anonymous messages.</summary>
 public class NoteService(Supabase.Client db, AuthState auth)
 {
-    // ----- wall -----
     public async Task<List<NoteRow>> LoadNotesAsync()
     {
         await auth.EnsureInitAsync();
@@ -42,6 +41,21 @@ public class NoteService(Supabase.Client db, AuthState auth)
     {
         await auth.EnsureInitAsync();
         await db.Rpc("move_note", new Dictionary<string, object> { ["p_id"] = id, ["p_x"] = x, ["p_y"] = y, ["p_z"] = z });
+    }
+
+    public async Task UpdateOwnNoteAsync(long id, string to, string body, string mood, string color)
+    {
+        await auth.EnsureInitAsync();
+        await db.Rpc("update_own_note", new Dictionary<string, object>
+        {
+            ["p_id"] = id, ["p_to"] = to, ["p_body"] = body, ["p_mood"] = mood, ["p_color"] = color
+        });
+    }
+
+    public async Task DeleteOwnNoteAsync(long id)
+    {
+        await auth.EnsureInitAsync();
+        await db.Rpc("delete_own_note", new Dictionary<string, object> { ["p_id"] = id });
     }
 
     public async Task ToggleLikeAsync(long noteId)

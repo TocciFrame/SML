@@ -7,7 +7,7 @@
 
 <PageTitle>SML - Admin</PageTitle>
 
-@if (Auth.IsSignedIn && Auth.IsAdmin)
+@if (_ready)
 {
     <div class="notebook" style="min-height:100vh;padding:24px 20px 80px;color:#24211e">
         <div style="max-width:860px;margin:0 auto">
@@ -104,6 +104,10 @@
         }
     </div>
 }
+else
+{
+    <div class="page-loading" role="status"><span class="spinner" aria-hidden="true"></span>Loading dashboard…</div>
+}
 
 @code {
     private class ReportGroup { public NoteRow Note = new(); public int Count; public string Reasons = ""; }
@@ -115,7 +119,7 @@
     private string _newWord = "";
     private string? _error, _toast;
     private long? _confirmId;
-    private bool _busy;
+    private bool _busy, _ready;
 
     private List<NoteRow> HiddenNotes => _notes.Where(n => n.Hidden).ToList();
 
@@ -124,12 +128,15 @@
         <p style="font-size:1.4rem;line-height:1.1;margin-top:6px;overflow-wrap:anywhere">@n.Body</p>
     </div>;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!Auth.IsSignedIn) { Nav.NavigateTo("/"); return; }
+        if (!firstRender) return;
+        if (!Auth.IsSignedIn && !await Auth.RestoreAsync()) { Nav.NavigateTo("/"); return; }
         if (!Auth.IsAdmin) { Nav.NavigateTo("/wall"); return; }
         try { await LoadAsync(); }
         catch (Exception ex) { _error = AuthState.Friendly(ex); }
+        _ready = true;
+        StateHasChanged();
     }
 
     private async Task LoadAsync()

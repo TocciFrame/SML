@@ -1762,3 +1762,56 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .wall-page *, .wall-page { animation-duration: 0.01ms !important; }
 }
+
+/* loading screen + spinner */
+.page-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 100vh;
+  background: #f3e9cf;
+  color: #24211e;
+  font-size: 1.6rem;
+}
+
+.spinner {
+  width: 22px;
+  height: 22px;
+  border: 3px solid #24211e;
+  border-top-color: #f04d3f;
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+
+@keyframes spin { to { rotate: 360deg; } }
+
+/* edit / delete on your own notes */
+.wall-own { display: flex; gap: 10px; }
+
+/* show / hide password button */
+.pw-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: #24211e;
+  cursor: pointer;
+}
+
+.pw-toggle:hover { color: #f04d3f; }
+
+/* small screens: keep the wall controls inside the screen */
+@media (max-width: 640px) {
+  .wall-filters { flex-wrap: nowrap; max-width: calc(100% - 24px); overflow-x: auto; padding-bottom: 4px; justify-content: flex-start; }
+  .wall-chip { flex: none; }
+  .wall-panel { top: 8px; right: 8px; width: calc(100% - 16px); }
+  .wall-modal { left: 8px; bottom: 88px; width: calc(100% - 16px); max-height: calc(100% - 170px); overflow-y: auto; }
+  .wall-fab { left: 12px; bottom: 14px; }
+  .wall-search { bottom: 14px; }
+  .wall-toast { bottom: 84px; max-width: calc(100% - 32px); text-align: center; }
+}

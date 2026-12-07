@@ -1,17 +1,16 @@
 using System.Text.Json;
+using Microsoft.JSInterop;
 using SML.Models;
 using Supabase.Gotrue;
 
 namespace SML.Services;
 
-/// <summary>
-/// Signed-in user for the current browser session (one per Blazor circuit),
-/// backed by Supabase Auth. Refreshing the browser tab signs you out (the session is not stored yet).
-/// </summary>
-public class AuthState(Supabase.Client db)
+public class AuthState(Supabase.Client db, IJSRuntime js)
 {
+    private const string StoreKey = "sml-session";
     private bool _initialized;
     private bool _signedIn;
+    private bool _remember = true;
 
     public bool IsSignedIn => _signedIn;
     public string Name { get; private set; } = "";
@@ -25,19 +24,80 @@ public class AuthState(Supabase.Client db)
     {
         if (_initialized) return;
         await db.InitializeAsync();
+        db.Auth.AddStateChangedListener((sender, state) =>
+        {
+            if (state is Supabase.Gotrue.Constants.AuthState.SignedIn or Supabase.Gotrue.Constants.AuthState.TokenRefreshed)
+                _ = SaveSessionAsync();
+        });
         _initialized = true;
     }
 
-    public async Task SignInAsync(string email, string password)
+    /// <summary>Signs the user back in from the tokens saved in the browser. Call after the first render.</summary>
+    public async Task<bool> RestoreAsync()
     {
+        if (_signedIn) return true;
+        try
+        {
+            var raw = await js.InvokeAsync<string?>("localStorage.getItem", StoreKey);
+            _remember = !string.IsNullOrEmpty(raw);
+            if (!_remember) raw = await js.InvokeAsync<string?>("sessionStorage.getItem", StoreKey);
+
+            var parts = raw?.Split('|');
+            if (parts is not { Length: 2 }) return false;
+
+            await EnsureInitAsync();
+            var session = await db.Auth.SetSession(parts[0], parts[1]);
+            var user = session?.User ?? db.Auth.CurrentUser;
+            if (user is null) { await ClearStoredAsync(); return false; }
+
+            await LoadProfileAsync(user.Id, user.Email ?? "");
+            await SaveSessionAsync();
+            return true;
+        }
+        catch
+        {
+            await ClearStoredAsync();
+            return false;
+        }
+    }
+
+    private async Task SaveSessionAsync()
+    {
+        var s = db.Auth.CurrentSession;
+        if (s?.AccessToken is null || s.RefreshToken is null) return;
+        try
+        {
+            var (use, other) = _remember ? ("localStorage", "sessionStorage") : ("sessionStorage", "localStorage");
+            await js.InvokeVoidAsync($"{use}.setItem", StoreKey, $"{s.AccessToken}|{s.RefreshToken}");
+            await js.InvokeVoidAsync($"{other}.removeItem", StoreKey);
+        }
+        catch { /* no browser connected right now */ }
+    }
+
+    private async Task ClearStoredAsync()
+    {
+        try
+        {
+            await js.InvokeVoidAsync("localStorage.removeItem", StoreKey);
+            await js.InvokeVoidAsync("sessionStorage.removeItem", StoreKey);
+        }
+        catch { /* no browser connected right now */ }
+    }
+
+    /// <param name="remember">true: stay signed in after closing the browser; false: only until the tab is closed.</param>
+    public async Task SignInAsync(string email, string password, bool remember = true)
+    {
+        _remember = remember;
         await EnsureInitAsync();
         var session = await db.Auth.SignIn(email.Trim(), password);
         if (session?.User is null) throw new InvalidOperationException("Could not sign in.");
         await LoadProfileAsync(session.User.Id, email);
+        await SaveSessionAsync();
     }
 
     public async Task SignUpAsync(string email, string password, string name, string link)
     {
+        _remember = true;
         var username = Slug(link);
         if (username.Length is < 3 or > 30)
             throw new InvalidOperationException("Your link needs 3 to 30 letters, numbers or hyphens.");
@@ -62,11 +122,13 @@ public class AuthState(Supabase.Client db)
         }
 
         await LoadProfileAsync(session.User.Id, email);
+        await SaveSessionAsync();
     }
 
     public async Task SignOutAsync()
     {
         try { await db.Auth.SignOut(); } catch { /* already signed out */ }
+        await ClearStoredAsync();
         _signedIn = false;
         Name = Email = Link = "";
         Role = "user";

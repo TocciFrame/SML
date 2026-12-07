@@ -64,7 +64,8 @@
     private bool _busy;
     private string? _error;
     private string _name = "", _link = "", _email = "", _password = "";
-    private bool _remember;
+    private bool _remember = true;
+    private bool _showPw;
 
     protected override void OnParametersSet()
     {
@@ -112,7 +113,7 @@
         try
         {
             if (Mode == "register") await Auth.SignUpAsync(_email, _password, _name, _link);
-            else await Auth.SignInAsync(_email, _password);
+            else await Auth.SignInAsync(_email, _password, _remember);
 
             _submitted = true;
             _leaving = true;                 // plays the "notebook closes" animation
@@ -169,9 +170,22 @@
             </label>
             <label>
                 Password
-                <input style="padding:8px 12px;font-size:1.15rem" required type="password" minlength="6"
-                       placeholder="@(signIn ? "Your password" : "At least 6 characters")"
-                       @bind="_password" />
+                <div class="link-input">
+                    <input style="padding:8px 12px;font-size:1.15rem" required type="@(_showPw ? "text" : "password")" minlength="6"
+                           autocomplete="@(signIn ? "current-password" : "new-password")"
+                           placeholder="@(signIn ? "Your password" : "At least 6 characters")"
+                           @bind="_password" />
+                    <button type="button" class="pw-toggle" aria-label="@(_showPw ? "Hide password" : "Show password")" aria-pressed="@(_showPw ? "true" : "false")" @onclick="() => _showPw = !_showPw">
+                        @if (_showPw)
+                        {
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18" /><path d="M10.6 6.1A9.6 9.6 0 0 1 12 6c5 0 8.5 4 9.5 6a12 12 0 0 1-2.6 3.3M6.7 7.7A12 12 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.5 0 2.8-.4 4-.9" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>
+                        }
+                        else
+                        {
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12C3.5 10 7 6 12 6s8.5 4 9.5 6c-1 2-4.5 6-9.5 6s-8.5-4-9.5-6z" /><circle cx="12" cy="12" r="3" /></svg>
+                        }
+                    </button>
+                </div>
             </label>
 
             @if (signIn)

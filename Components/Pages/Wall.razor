@@ -9,7 +9,7 @@
 
 <PageTitle>SML - Public Wall</PageTitle>
 
-@if (Auth.IsSignedIn)
+@if (_ready)
 {
     <div class="wall-page @(_leaving ? "leaving" : "")">
 
@@ -63,7 +63,17 @@
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="@(n.Liked ? "#f04d3f" : "none")" stroke="#24211e" stroke-width="2" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" /></svg>
                                         @n.Likes
                                     </button>
-                                    <button type="button" class="wall-report" @onclick="() => Report(n)">report</button>
+                                    @if (n.IsMine)
+                                    {
+                                        <span class="wall-own">
+                                            <button type="button" class="wall-report" @onclick="() => StartEdit(n)">edit</button>
+                                            <button type="button" class="wall-report" @onclick="() => DeleteNote(n)">@(_deleteId == n.Id ? "sure?" : "delete")</button>
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="wall-report" @onclick="() => Report(n)">report</button>
+                                    }
                                 </div>
                             </article>
                         }
@@ -153,7 +163,7 @@
             {
                 <div class="wall-modal">
                     <div class="flex items-center justify-between">
-                        <h2 class="text-3xl font-bold">new note</h2>
+                        <h2 class="text-3xl font-bold">@(_editId is null ? "new note" : "edit note")</h2>
                         <button type="button" class="wall-x" aria-label="Close" @onclick="ClosePanel">×</button>
                     </div>
                     <label class="wall-field">to (name or initial)
@@ -175,7 +185,9 @@
                             <button type="button" aria-label="Pick color" class="wall-dot @(_newColor == c ? "on" : "")" style="background:@c" @onclick="() => _newColor = c"></button>
                         }
                     </div>
-                    <button type="button" class="wall-btn red big" disabled="@(string.IsNullOrWhiteSpace(_newText))" @onclick="AddNote">stick it on the wall</button>
+                    <button type="button" class="wall-btn red big" disabled="@(_saving || string.IsNullOrWhiteSpace(_newText))" @onclick="SaveNote">
+                        @(_saving ? "saving…" : _editId is null ? "stick it on the wall" : "save changes")
+                    </button>
                 </div>
             }
             <button type="button" class="wall-fab" aria-label="Add a note" @onclick="OpenAdd">+</button>
@@ -202,6 +214,10 @@
             }
         </div>
     </div>
+}
+else
+{
+    <div class="page-loading" role="status"><span class="spinner" aria-hidden="true"></span>Loading the wall…</div>
 }
 
 @code {
@@ -236,6 +252,8 @@
     private bool _leaving;
     private bool _firstLoad = true;
     private string _newTo = "", _newText = "", _newMood = "happy", _newColor = "#ffe680";
+    private bool _ready, _started, _saving;
+    private long? _editId, _deleteId;
     private long? _replyId;
     private string _replyText = "", _replyTo = "", _replyMood = "grateful", _replyColor = "#bde8ca";
 
@@ -244,14 +262,30 @@
 
     protected override async Task OnInitializedAsync()
     {
-        if (!Auth.IsSignedIn) { Nav.NavigateTo("/"); return; }
+        if (!Auth.IsSignedIn) return;   // after a refresh the session is restored once the page has rendered
+        await LoadAllAsync();
+        _ready = true;
+    }
+
+    private async Task LoadAllAsync()
+    {
         await SafeAsync(LoadNotesAsync);
         await SafeAsync(LoadInboxAsync);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || !Auth.IsSignedIn) return;
+        if (firstRender && !Auth.IsSignedIn)
+        {
+            if (!await Auth.RestoreAsync()) { Nav.NavigateTo("/"); return; }
+            await LoadAllAsync();
+            _ready = true;
+            StateHasChanged();
+            return;
+        }
+        if (!_ready || _started) return;
+        _started = true;
+
         try
         {
             _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/wall.js");
@@ -339,29 +373,70 @@
     // ----- panels -----
     private void OpenLink() => _panel = _panel == "link" ? "" : "link";
     private void OpenInbox() => _panel = _panel == "inbox" ? "" : "inbox";
-    private void OpenAdd() => _panel = _panel == "add" ? "" : "add";
-    private void ClosePanel() => _panel = "";
+    private void OpenAdd()
+    {
+        if (_panel == "add") { ClosePanel(); return; }
+        ResetForm();
+        _panel = "add";
+    }
+
+    private void ClosePanel() { _panel = ""; _editId = null; }
+
+    private void ResetForm() { _editId = null; _newTo = ""; _newText = ""; _newMood = "happy"; _newColor = "#ffe680"; }
+
+    private void StartEdit(Note n)
+    {
+        _editId = n.Id;
+        _newTo = n.To; _newText = n.Text; _newMood = n.Mood; _newColor = n.Color;
+        _panel = "add";
+    }
 
     // ----- notes -----
-    private async Task AddNote()
+    // creates a new note, or saves the edit when _editId is set
+    private async Task SaveNote()
     {
-        if (string.IsNullOrWhiteSpace(_newText)) return;
-        var x = 600; var y = 400;
-        if (_module is not null)
-        {
-            try { var c = await _module.InvokeAsync<int[]>("viewCenter"); x = c[0] - 105; y = c[1] - 80; } catch (JSException) { }
-        }
-        var rnd = Random.Shared;
+        if (_saving || string.IsNullOrWhiteSpace(_newText)) return;
+        _saving = true;
         try
         {
-            await Notes.CreateNoteAsync(string.IsNullOrWhiteSpace(_newTo) ? "you" : _newTo.Trim(), _newText.Trim(),
-                _newMood, _newColor, Math.Max(0, x + rnd.Next(-40, 40)), Math.Max(0, y + rnd.Next(-40, 40)), ++_maxZ, rnd.Next(-4, 5));
-            _newTo = ""; _newText = "";
+            var to = string.IsNullOrWhiteSpace(_newTo) ? "you" : _newTo.Trim();
+            if (_editId is long id)
+            {
+                await Notes.UpdateOwnNoteAsync(id, to, _newText.Trim(), _newMood, _newColor);
+                _ = Toast("Note updated.");
+            }
+            else
+            {
+                var x = 600; var y = 400;
+                if (_module is not null)
+                {
+                    try { var c = await _module.InvokeAsync<int[]>("viewCenter"); x = c[0] - 105; y = c[1] - 80; } catch (JSException) { }
+                }
+                var rnd = Random.Shared;
+                await Notes.CreateNoteAsync(to, _newText.Trim(), _newMood, _newColor,
+                    Math.Max(0, x + rnd.Next(-40, 40)), Math.Max(0, y + rnd.Next(-40, 40)), ++_maxZ, rnd.Next(-4, 5));
+                _ = Toast("Your note is on the wall!");
+            }
+            ResetForm();
             _panel = "";
             await LoadNotesAsync();
-            _ = Toast("Your note is on the wall!");
         }
         catch (Exception ex) { _ = Toast(AuthState.Friendly(ex)); }
+        finally { _saving = false; }
+    }
+
+    // first click asks "sure?", second click deletes
+    private async Task DeleteNote(Note n)
+    {
+        if (_deleteId != n.Id) { _deleteId = n.Id; return; }
+        try
+        {
+            await Notes.DeleteOwnNoteAsync(n.Id);
+            _notes.Remove(n);
+            _ = Toast("Note deleted.");
+        }
+        catch (Exception ex) { _ = Toast(AuthState.Friendly(ex)); }
+        finally { _deleteId = null; }
     }
 
     private async Task Like(Note n)
